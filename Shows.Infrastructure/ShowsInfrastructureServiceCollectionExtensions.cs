@@ -151,6 +151,7 @@ public static class ShowsInfrastructureServiceCollectionExtensions
         services.AddScoped<Shows.Application.UseCases.ToggleWatchedEpisodeUseCase>();
         services.AddScoped<Shows.Application.UseCases.SetSeasonExpandedUseCase>();
         services.AddScoped<Shows.Application.UseCases.SetShowPinnedUseCase>();
+        services.AddScoped<Shows.Application.UseCases.SetShowCollapsedUseCase>();
         services.AddScoped<Shows.Application.UseCases.SetShowUserRatingUseCase>();
 
         // The details-page "Fetch localized titles" button (step 7.5). Scoped with the context its

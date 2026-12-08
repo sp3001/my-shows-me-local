@@ -157,6 +157,9 @@ public sealed class TrackedShow
     /// <summary>Improvement 18: whether the user pinned this show to the top of the Started list.</summary>
     public bool IsPinned => RequireUser().IsPinned;
 
+    /// <summary>Whether the user collapsed this show to one line in the Started list.</summary>
+    public bool IsCollapsed => RequireUser().IsCollapsed;
+
     /// <summary>
     /// The user's own 1-10 rating (null when unset). User data (SPEC P4), so it lives on
     /// <see cref="UserShow"/>; TVmaze's catalog rating is <see cref="RatingAverage"/> and is never this.

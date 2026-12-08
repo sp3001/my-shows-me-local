@@ -23,6 +23,53 @@ not verification for a data step — quote row counts.
 
 Newest entry first.
 
+### 2026-11-27 — collapse/expand for the Started list, persisted like the pin
+
+**Request.** User, verbatim: "add function to collapse/expand show in started list, next to pin button,
+collapsed shows should be displayed in one line without image, or seasons, or additional info" — then, as
+a follow-up: "collapsed state should be persisted like pinned do".
+
+**Files changed.** `Shows.Domain/{UserShow,TrackedShow}.cs` (`IsCollapsed`),
+`Shows.Application/Interfaces/IUserShowRepository.cs` + `Shows.Infrastructure/Persistence/Repositories/UserShowRepository.cs`
+(`SetCollapsedAsync`), `Shows.Application/UseCases/SetShowCollapsedUseCase.cs` (new, sibling of
+`SetShowPinnedUseCase`), `Shows.Infrastructure/Persistence/ShowsDbContext.cs` (`is_collapsed` column map),
+`ShowsInfrastructureServiceCollectionExtensions.cs` (DI),
+`Shows.Infrastructure/Persistence/Migrations/20261127152339_0012_UserShowIsCollapsed.{cs,Designer.cs}` +
+model snapshot (scaffolded with `dotnet ef migrations add`),
+`Shows.App.Avalonia/ViewModels/TrackedShowCardViewModel.cs` (`IsCollapsed` observable, `CollapseText`,
+`ToggleCollapseCommand`; `IsCollapsed` added to `ComputeSignature` so a memoized card is rebuilt when the
+persisted flag diverges), `Shows.App.Avalonia/Views/TrackedShowCardView.{axaml,axaml.cs}` (toggle left of
+the pin; poster column and everything below the title line hidden as one block while collapsed),
+`Shows.Tests/Integration/SetShowCollapsedUseCaseTests.cs` (new, 3 tests), `docs/SCHEMA.md` (user_show
+column + paragraph).
+
+**Design notes.** Collapsing stores only the flag — the seasons stay loaded so the Started/Waiting split
+(`HasSeasons`) still classifies a collapsed card correctly; they simply do not render. Unlike a pin toggle,
+a collapse toggle raises no list event: it changes nothing about ordering, so no re-projection is needed.
+The collapse label uses the season rows' chevron glyphs (▾ Collapse / ▸ Expand).
+
+**Deviations from plan:** none; the user added the persistence requirement mid-step, and the pin path was
+followed exactly (user_show column → repository → tiny write use case → card command → signature).
+`dotnet-ef` 9.0.3 scaffolded the migration against the net8 target; the generated `Up` adds exactly one
+column.
+
+**Verification.**
+
+```
+> dotnet build Shows.sln
+Build succeeded. 0 Warning(s) 0 Error(s)
+
+> dotnet test Shows.Tests
+Passed!  - Failed: 0, Passed: 389, Skipped: 0, Total: 389, Duration: 15 s - Shows.Tests.dll (net8.0)
+```
+
+The 389 include the three new collapse tests (set, clear, and orthogonality to category/delete-state/pin).
+Migration `0012` is exercised by the full `MigrateAsync()` path:
+`dotnet test Shows.Tests --filter FullyQualifiedName~MigrationGateTests` → `Passed! 2/2` (its
+`Migrate_succeeds_when_no_lease_is_live` migrates a fresh database through every migration, 0012 included).
+
+**Unblocked:** nothing sequenced; user-facing feature, available on next launch.
+
 ### 2026-10-31 — improvement 26 — per-tab persisted sort, and the `Preferences` defect that had defeated it
 
 **Request.** User, verbatim: "make some ui changes / 1. Make sorting selection saved across app restarts on

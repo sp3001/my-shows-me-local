@@ -77,6 +77,10 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
         // drives the signature and rebuilds the card if it changed.
         _isPinned = show.IsPinned;
 
+        // Seed the collapse flag the same way the pin is seeded — persisted user decision, live-updated by
+        // ToggleCollapseCommand.
+        _isCollapsed = show.IsCollapsed;
+
         // Seed the signature from the show alone; a Started card overwrites it in ApplyBatchedSeasons once
         // its seasons are known. The list compares this against a freshly-read signature to decide whether a
         // cached card can be reused (UI memoization — see TrackingViewModel).
@@ -110,6 +114,7 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
           .Append(show.HasUnwatchedSpecials).Append('|')
           .Append(show.NeedsReview).Append('|')
           .Append(show.IsPinned).Append('|')
+          .Append(show.IsCollapsed).Append('|')
           .Append(show.PremiereDate?.ToString("yyyy-MM-dd") ?? "-").Append('|')
           .Append(show.EndDate?.ToString("yyyy-MM-dd") ?? "-").Append('|')
           .Append(show.RatingAverage?.ToString("0.0") ?? "-").Append('|')
@@ -260,6 +265,44 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
             IsPinned = pinned;
             PinToggled?.Invoke(this, EventArgs.Empty);
         });
+    }
+
+    // ---- Collapse/expand ----
+
+    /// <summary>
+    /// Whether the user collapsed this show to a single title line. Seeded from the read model and updated
+    /// by <see cref="ToggleCollapseCommand"/>; the view hides the poster, the meta and progress lines, and
+    /// the seasons while it is set.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CollapseText))]
+    private bool _isCollapsed;
+
+    /// <summary>Only the Started tracker offers collapsing, so the toggle is hidden elsewhere.</summary>
+    public bool CanCollapse => _showSeasons;
+
+    /// <summary>The collapse control's label, with the season rows' chevron glyph.</summary>
+    public string CollapseText => IsCollapsed ? "\u25b8 Expand" : "\u25be Collapse";
+
+    /// <summary>
+    /// Flips the collapsed flag through <see cref="SetShowCollapsedUseCase"/> (a user decision, stored —
+    /// SPEC P4), then reflects it on the card. No list event is raised: unlike a pin toggle, collapsing
+    /// changes nothing about ordering, so the list needs no re-projection.
+    /// </summary>
+    [RelayCommand]
+    private async Task ToggleCollapseAsync()
+    {
+        bool collapsed;
+        await using (var scope = _scopeFactory.CreateAsyncScope())
+        {
+            var useCase = scope.ServiceProvider.GetRequiredService<SetShowCollapsedUseCase>();
+            collapsed = await useCase.ExecuteAsync(TrackedShowId, !IsCollapsed, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        // The command completes on a background thread (ConfigureAwait(false)); the observable the view
+        // binds must be set on the main thread.
+        MainThread.BeginInvokeOnMainThread(() => IsCollapsed = collapsed);
     }
 
     public string YearText =>

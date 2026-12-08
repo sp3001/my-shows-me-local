@@ -44,6 +44,14 @@ public interface IUserShowRepository
         long trackedShowId, bool isPinned, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Sets the collapsed flag. A collapsed show renders as a single title line in the Started list.
+    /// Stored here, not in a UI preference, because collapsing is a user decision (SPEC P4) that must
+    /// survive a relaunch and a rebuild. Orthogonal to category and the logical-delete state.
+    /// </summary>
+    Task SetCollapsedAsync(
+        long trackedShowId, bool isCollapsed, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Sets the user's own 1-10 rating (null clears it). User data (SPEC P4), so it is stored here and
     /// survives a rebuild. Orthogonal to category and the logical-delete state, so neither is touched.
     /// </summary>

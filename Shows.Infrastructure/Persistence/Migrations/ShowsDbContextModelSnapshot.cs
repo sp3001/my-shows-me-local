@@ -462,6 +462,10 @@ namespace Shows.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("deleted_at");
 
+                    b.Property<bool>("IsCollapsed")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_collapsed");
+
                     b.Property<bool>("IsPinned")
                         .HasColumnType("INTEGER")
                         .HasColumnName("is_pinned");

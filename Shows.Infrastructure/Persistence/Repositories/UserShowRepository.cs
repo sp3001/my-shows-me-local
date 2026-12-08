@@ -53,6 +53,14 @@ public sealed class UserShowRepository(ShowsDbContext context) : IUserShowReposi
         user.IsPinned = isPinned;
     }
 
+    public async Task SetCollapsedAsync(
+        long trackedShowId, bool isCollapsed, CancellationToken cancellationToken)
+    {
+        // Collapse/expand. Only the flag changes — orthogonal to category and the logical-delete state.
+        var user = await FindRequiredAsync(trackedShowId, cancellationToken);
+        user.IsCollapsed = isCollapsed;
+    }
+
     public async Task SetUserRatingAsync(
         long trackedShowId, int? userRating, CancellationToken cancellationToken)
     {

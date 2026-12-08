@@ -39,6 +39,15 @@ public sealed class UserShow
     public bool IsPinned { get; set; }
 
     /// <summary>
+    /// The user collapsed this show in the Started list to a single title line — no poster, no meta, no
+    /// progress, no seasons. Like the pin, it is a user decision (SPEC P4), so it is stored here rather
+    /// than in a UI preference: it must survive a relaunch and a rebuild. Only the Started list offers
+    /// collapsing; the flag is stored regardless of category so a show moved out of Started keeps it if
+    /// it ever returns.
+    /// </summary>
+    public bool IsCollapsed { get; set; }
+
+    /// <summary>
     /// The user's own rating for this show, from 1 to 10. Null when the user has not rated it. Distinct
     /// from <see cref="TrackedShow.RatingAverage"/>, which is TVmaze's catalog rating and is never the
     /// user's (SPEC P4). User data, so it lives here and survives a rebuild.

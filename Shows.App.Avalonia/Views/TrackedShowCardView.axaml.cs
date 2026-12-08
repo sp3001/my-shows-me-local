@@ -45,6 +45,14 @@ public partial class TrackedShowCardView : UserControl
         }
     }
 
+    private void OnToggleCollapse(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackedShowCardViewModel vm })
+        {
+            vm.ToggleCollapseCommand.Execute(null);
+        }
+    }
+
     private void OnToggleSeason(object? sender, PointerPressedEventArgs e)
     {
         if (sender is Control { DataContext: SeasonGroupViewModel vm })

@@ -261,6 +261,7 @@ added_at            TEXT    NOT NULL
 category_changed_at TEXT    NOT NULL
 needs_review        INTEGER NOT NULL DEFAULT 0   -- set by import backfill, cleared by the user
 is_pinned           INTEGER NOT NULL DEFAULT 0   -- improvement 18: pinned to the top of the Started list
+is_collapsed        INTEGER NOT NULL DEFAULT 0   -- collapsed to a single title line in the Started list
 user_rating         INTEGER NULL                 -- the user's own 1-10 rating; NULL = not rated
 deleted_at          TEXT    NULL                 -- logical delete; NULL = actively tracked
 ```
@@ -278,6 +279,13 @@ user decision (SPEC P4), so it is stored here rather than in a UI preference lik
 survive a relaunch and a rebuild. It is orthogonal to `category_id` and `deleted_at`: pinning never touches
 either, and the flag is kept regardless of category so a show moved out of Started retains its pin if it
 returns. Only the Started list offers pinning through the UI.
+
+**Collapse (`is_collapsed`):** a collapsed show renders in the Started list as a single title line — the
+poster, meta and progress lines, the notes, and the inline seasons are all hidden. Like the pin it is a
+user decision (SPEC P4), stored rather than held in a UI preference, so it survives a relaunch and a
+rebuild; it is orthogonal to `category_id` and `deleted_at` and kept regardless of category. Only the
+Started list offers it through the UI. The season rows stay loaded while collapsed — the waiting-section
+split reads `HasSeasons` — they simply do not render.
 
 **Logical delete semantics (ADR-024):**
 - `deleted_at IS NOT NULL` means untracked. The `tracked_show`, `season`, `episode`, `genre` rows and

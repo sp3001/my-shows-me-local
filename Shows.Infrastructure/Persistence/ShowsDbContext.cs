@@ -78,6 +78,7 @@ public class ShowsDbContext(DbContextOptions<ShowsDbContext> options) : DbContex
         user.Property(u => u.Category).HasColumnName("category_id");
         user.Property(u => u.NeedsReview).HasColumnName("needs_review");
         user.Property(u => u.IsPinned).HasColumnName("is_pinned");
+        user.Property(u => u.IsCollapsed).HasColumnName("is_collapsed");
         user.Property(u => u.UserRating).HasColumnName("user_rating");
         // Shared primary key: user_show.tracked_show_id is both PK and FK to tracked_show.id.
         user.HasOne(u => u.Show).WithOne(s => s.User!)
