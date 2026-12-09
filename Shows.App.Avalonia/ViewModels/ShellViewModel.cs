@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shows.App.Avalonia.Services;
+using Shows.Application;
 
 namespace Shows.App.Avalonia.ViewModels;
 
@@ -27,22 +29,27 @@ namespace Shows.App.Avalonia.ViewModels;
 /// created per navigation by <see cref="NavigationService"/> and discarded on pop.
 /// </para>
 /// </remarks>
-public sealed partial class ShellViewModel : ObservableObject
+public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
     // The details-page stack beneath the current page. Empty while a tab is showing.
     private readonly Stack<object> _stack = new();
+
+    private readonly IJobRunner _jobRunner;
+    private CancellationTokenSource? _refreshCts;
 
     public ShellViewModel(
         TrackingViewModel tracking,
         SearchViewModel search,
         DiscoveryViewModel discovery,
         ManageViewModel manage,
-        NavigationService navigation)
+        NavigationService navigation,
+        IJobRunner jobRunner)
     {
         Tracking = tracking;
         Search = search;
         Discovery = discovery;
         Manage = manage;
+        _jobRunner = jobRunner;
 
         Tabs = new[]
         {
@@ -124,6 +131,88 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Back-button command: pop the details stack (the <c>GoToAsync("..")</c> equivalent).</summary>
     [RelayCommand]
     private void GoBack() => Pop();
+
+    // ---- Refresh updated shows ----
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefreshUpdatedCommand))]
+    [NotifyPropertyChangedFor(nameof(RefreshText))]
+    [NotifyPropertyChangedFor(nameof(CanRefresh))]
+    private bool _isRefreshing;
+
+    /// <summary>The job's latest progress line while a run is in flight; null when idle.</summary>
+    [ObservableProperty]
+    private string? _refreshDetail;
+
+    /// <summary>True when no refresh is running — the button is disabled otherwise.</summary>
+    public bool CanRefresh => !IsRefreshing;
+
+    /// <summary>
+    /// The button label: "Refresh" at rest, and the job's progress while it runs, so the header shows the
+    /// same "12/547 — tvmaze 305" line Manage's panel would, without needing a panel of its own.
+    /// </summary>
+    public string RefreshText => IsRefreshing
+        ? RefreshDetail is { Length: > 0 } detail ? $"Refreshing {detail}" : "Refreshing…"
+        : "Refresh";
+
+    private bool CanRunRefresh => !IsRefreshing;
+
+    /// <summary>
+    /// Runs the <see cref="JobKind.RefreshUpdated"/> job in-process, from the header. Same body Manage's
+    /// button invokes (via <see cref="IJobRunner"/>, on a thread-pool thread with progress marshalled back
+    /// by <see cref="UiThreadProgress{T}"/>); the difference is only where it is reached from and that the
+    /// My Shows list is reloaded when it finishes, so new episodes appear without a tab switch.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRunRefresh))]
+    private async Task RefreshUpdatedAsync()
+    {
+        if (IsRefreshing)
+        {
+            return;
+        }
+
+        IsRefreshing = true;
+        RefreshDetail = null;
+
+        _refreshCts = new CancellationTokenSource();
+        var token = _refreshCts.Token;
+        var progress = new UiThreadProgress<JobProgress>(OnRefreshProgress);
+
+        try
+        {
+            await Task.Run(() => _jobRunner.RunAsync(JobKind.RefreshUpdated, progress, token));
+            // The await resumes on the UI context (no ConfigureAwait(false)), so the reload is on the
+            // dispatcher. Reload only My Shows — it is the list the refresh can change, and the only one
+            // whose data the job writes.
+            await Tracking.InitializeAsync();
+        }
+        finally
+        {
+            var cts = _refreshCts;
+            _refreshCts = null;
+            cts?.Dispose();
+            IsRefreshing = false;
+            RefreshDetail = null;
+        }
+    }
+
+    // Runs on the UI thread (UiThreadProgress marshalled it).
+    private void OnRefreshProgress(JobProgress p) =>
+        RefreshDetail = p.Total > 0
+            ? p.Detail is { Length: > 0 } detail ? $"{p.Current}/{p.Total} — {detail}" : $"{p.Current}/{p.Total}"
+            : p.Detail;
+
+    /// <summary>
+    /// Cancels and releases an in-flight refresh. The Shell lives for the process, so this is defensive —
+    /// the per-run <c>finally</c> already releases the token between runs; this covers app shutdown.
+    /// </summary>
+    public void Dispose()
+    {
+        var cts = _refreshCts;
+        _refreshCts = null;
+        cts?.Cancel();
+        cts?.Dispose();
+    }
 
     // Load for a tab each time it becomes current (the MAUI OnAppearing equivalent). Tracking re-reads its
     // list on every appearance — so a watch-toggle made on a details page shows up when the user pops back —

@@ -38,7 +38,7 @@
             <SolidColorBrush x:Key="PosterPlaceholderBrush" Color="#E8E8F0" />
 
             <!-- Neutral (non-purple) block highlight: a clearly visible soft gray, distinct from the
-                 near-white page background. Used by the Upcoming "This Week" block. -->
+                 near-white page background. Used by the Upcoming "Next 7 days" block. -->
             <SolidColorBrush x:Key="HighlightBrush" Color="#E4E4EA" />
 
             <SolidColorBrush x:Key="DangerBrush" Color="#C0392B" />
@@ -70,7 +70,7 @@
             <SolidColorBrush x:Key="PosterPlaceholderBrush" Color="#2A2A34" />
 
             <!-- Neutral (non-purple) block highlight: a clearly visible soft gray, distinct from the dark
-                 page background. Used by the Upcoming "This Week" block. -->
+                 page background. Used by the Upcoming "Next 7 days" block. -->
             <SolidColorBrush x:Key="HighlightBrush" Color="#303038" />
 
             <SolidColorBrush x:Key="DangerBrush" Color="#E74C3C" />

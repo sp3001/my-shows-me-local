@@ -23,6 +23,195 @@ not verification for a data step — quote row counts.
 
 Newest entry first.
 
+### 2026-12-09 — improvement 27 follow-up — ready-count badge restyled to outline
+
+**Request.** User: "can you do episodes count here without fill, so number just bordered, its too bright right
+now" (screenshot: the filled lavender "91" pill on a Started card title line).
+
+**Files changed.** `Shows.App.Avalonia/Styles/Controls.axaml` only — `Border.badge` is now
+`Background=Transparent`, `BorderBrush=AccentBrush`, `BorderThickness=1`, `Padding=4,0` (one less per side than
+the filled version, so the 1px border costs no width); `TextBlock.badge` foreground is `AccentBrush` instead of
+`AccentTextBrush`. Markup and view models untouched. `docs/user-issues.md` item 27 annotated with the restyle.
+
+**Verification.**
+```
+> dotnet build Shows.App.Avalonia -v q --nologo
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+```
+Style-only change (no code paths), so no test run beyond the build.
+
+### 2026-11-27 — SDK pin moved to .NET 10 (build config; supersedes the SDK-8 deviation in the entry below)
+
+**Request.** User: "vscode asking me to change global json, can you do something to everything to work with this
+change?" — with two C# Doctor screenshots: *Tooling Requirements → Failed*, "C# Dev Kit requires .NET SDK
+10.0.400 or later, but global.json requests [8.0.425]", proposed change `{"sdk":{"version":"10.0.400",
+"rollForward":"latestFeature"}}`, selected SDK 10.0.401 at `C:\Program Files\dotnet\sdk\10.0.401`.
+
+**Decision.** Adopt SDK 10 rather than keep the repo pinned to 8. The IDE requirement is not optional for the
+user's editor, and `TargetFramework` stays `net8.0` — only the compiler/analyzer set changes, so no runtime or
+behavioural risk. The improvement-27 entry below records pinning to `8.0.425` as a deviation to get a green
+build; that deviation is now reversed and this entry supersedes it in effect (the entry itself is left as it was
+written, per append-only).
+
+**Files changed.** `global.json` (8.0.425 → 10.0.400, `rollForward: latestFeature`); `.editorconfig`;
+`Shows.App.Avalonia/ViewModels/ShowCardViewModel.cs`; `Shows.App.Avalonia/ViewModels/ShowDetailsViewModel.cs`.
+
+**What the new analyzer set reported.** `dotnet build Shows.sln -v q --nologo --no-incremental` under SDK 10.0.401
+against the improvement-27 tree: **126 errors, all pre-existing** (proven earlier by `git stash push -u` + rebuild:
+61 errors on the untouched baseline), every one in `Shows.Infrastructure`, then after those were cleared a second
+wave of 122 in `Shows.App.Avalonia`. Distinct codes: `CA1873` ×102, `IDE0161` ×24, `CA1515` ×116, `CA1859` ×4
+(2 sites, reported twice), `IDE0031` ×2 (1 site, twice). Nothing else.
+
+**How each was resolved — per-diagnostic, per this repo's own rule** (`Directory.Build.props` keeps
+`TreatWarningsAsErrors`, `EnforceCodeStyleInBuild` and `AnalysisLevel=latest-all`; the fix belongs in the
+reviewed-downgrade section of `.editorconfig`, never in a wholesale weakening):
+
+- **CA1873** ("evaluation of this argument may be expensive if logging is disabled") — set `none` in the existing
+  "Analyzer noise" block, immediately after `CA1848`, because it is CA1848's companion: both demand
+  `LoggerMessage` source-generated logging at every call site. The jobs log a handful of lines per run, so a
+  guard at ~50 call sites would cost more in noise than the discarded string formatting does. Comment in the file
+  says so.
+- **IDE0161** (convert to file-scoped namespace) — all 24 hits are EF-generated files under
+  `Shows.Infrastructure/Persistence/Migrations/**`. Converting by hand would be undone by the next
+  `dotnet ef migrations add`, so the rule is off **for that path only**; hand-written code keeps
+  `csharp_style_namespace_declarations = file_scoped:error`. First attempt used
+  `csharp_style_namespace_declarations = silent` in that section, which failed the build with 36 ×
+  `AD0001: Analyzer ... threw NotSupportedException 'EditorConfig option csharp_style_namespace_declarations
+  contains unrecognized value silent'` — style options accept `none/suggestion/style/error`, not `silent`; the
+  diagnostic id is the right lever.
+- **CA1515** ("type can be made internal") — 116 hits, all view models in `Shows.App.Avalonia`. Set `none` for
+  that path, with the reason recorded: Avalonia resolves `DataContext` bindings and `DataTemplates` by type name,
+  so internalising them trades a design opinion for a runtime-binding risk. Mirrors the precedent the test project
+  already sets.
+- **CA1859** (2 sites, `ShowDetailsViewModel.FormatMismatches` / `FormatMinorSummary`) — **fixed for real**: both
+  are `private static` helpers whose only callers pass a `List<EpisodeMismatch>` from `.Where(...).ToList()`, so
+  the parameter type is now `List<EpisodeMismatch>`. No interface or public surface changed.
+- **IDE0031** (1 site, `ShowCardViewModel.RatingText`) — **fixed for real**: `Show.RatingAverage is null ? null :
+  Show.RatingAverage.Value.ToString(...)` → `Show.RatingAverage?.ToString("0.0", CultureInfo.InvariantCulture)`.
+  Identical output (`Nullable<double>.ToString(format)` formats the value when present, empty when not — and the
+  null case returns `null` either way, which is what hides the chip).
+
+**Verification.**
+```
+> dotnet build Shows.sln -v q --nologo --no-incremental
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+> dotnet test Shows.Tests --nologo -v q
+Test run for C:\src\shows\Shows.Tests\bin\Debug\net8.0\Shows.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   392, Skipped:     0, Total:   392, Duration: 14 s - Shows.Tests.dll (net8.0)
+```
+`dotnet --version` in the repo resolves **10.0.401** from the new pin; installed SDKs are 7.0.120, 8.0.428,
+10.0.401.
+
+**New facts learned.** `latest-all` means an SDK upgrade is an analyzer upgrade: the same source that is clean
+under SDK 8 is not clean under SDK 10, and because warnings are errors the build is the canary. Expect this again
+at the next SDK bump; the answer is the same loop (enumerate distinct codes per project, then downgrade or fix
+each on its merits). Style-rule severities in `.editorconfig` must be `dotnet_diagnostic.IDExxxx.severity`, not
+the style option set to `silent`.
+
+**Unblocked.** C# Doctor's Requirements pass; VS Code C# Dev Kit loads the solution. Nothing in the build graph
+or runtime changed.
+
+### 2026-11-27 — improvement 27 — header refresh button, akas in RefreshUpdated, and four smaller UI asks
+
+**Request.** User, verbatim, seven items in one batch: "1. Remove Shows tite in tabs navigation, since it does
+nothing / 2. Add refresh button after my shows tab (it should run Refresh updated shows job) / 3. Make refresh
+updates shows also retreive akas if it doesnt already / 4. On upcoming tabs — change window from This week to
+Next 7 days / 5. On updates tab — display status for listed shows as a chip like everywhere else / 6. on
+started tab — display number of episodes ready to watch after the title, in small circle, like a notification
+style. Right now there is a progress bar with watched/totals, but it includes unaired episodes, notification
+should display only aired unwatched count / 7. the is a small bug — when I check episode as watched on started
+tab and there is not more episodes — show stays with no episodes, but should be hidden and display in waiting
+group below. After switching on other tab and back it hides correctly. But fix it only if it wont require full
+redraw after each check, I dont want to loose performance because of this."
+
+**Files changed.** `Shows.App.Avalonia/Views/MainWindow.axaml` (brand block removed, header `Grid` re-columned
+to `*,Auto`, refresh `Button` added to the tab row), `Shows.App.Avalonia/ViewModels/ShellViewModel.cs`
+(`IJobRunner` injected, `IsRefreshing`/`CanRefresh`/`RefreshText`/`RefreshDetail`/`RefreshUpdatedCommand`,
+`IDisposable` for the run token), `Shows.Infrastructure/Persistence/TvmazeShowMapper.cs` (`HasAkasAsync`),
+`Shows.Infrastructure/Jobs/RefreshUpdatedJob.cs` (akas backfill + shared request budget + `Akas` on the
+report), `Shows.App.Avalonia/ViewModels/TrackingViewModel.cs` (`GroupUpcomingByDate` caption/window, three
+`showStatus: true`, `OnCardBecameEmpty` + subscription), `Shows.App.Avalonia/ViewModels/
+TrackedShowCardViewModel.cs` (`ReadyCount`/`ReadyCountText`/`HasReadyBadge`, `BecameEmpty`, group
+`PropertyChanged` subscription), `Shows.App.Avalonia/ViewModels/SeasonGroupViewModel.cs` (`DisplayableCount`),
+`Shows.App.Avalonia/ViewModels/UpcomingDateGroupViewModels.cs`, `Views/UpcomingBlockView.{axaml,axaml.cs}`,
+`Styles/Theme.axaml` (the block's name in comments), `Styles/Controls.axaml` (`Border.badge`/`TextBlock.badge`),
+`Views/TrackedShowCardView.axaml` (the badge after the title), `Shows.Tests/Integration/RefreshUpdatedJobTests.cs`
+(3 new tests + `FakeProvider.GetAkasAsync`), `docs/user-issues.md` (item 27), `tasks/improvement-27-ui-batch.md`.
+
+**Design notes.**
+
+- **Item 3 is deliberately outside the update-map gate.** A show can be unchanged on TVmaze and still never
+  have had its akas fetched; gating the akas fetch on `latest > stored` would leave those shows title-less
+  forever. The containment rule (SPEC R11) is honoured the same way the timestamp read does it: the job asks
+  the mapper (`HasAkasAsync`), never `tvmaze_akas`. Both per-show network ops now draw on one
+  `MaxRequestsPerRun` budget, so a capped run stays capped regardless of how the two kinds split.
+- **An aka-less show is re-checked every run, on purpose.** `tvmaze_akas` being empty is also the legitimate
+  result for a show TVmaze has no akas for, so "no rows" cannot prove "never fetched". The alternative is a
+  `akas_fetched_at` column — a schema change to save a conditional GET whose response `http_cache` serves
+  while fresh (`NoValidatorCacheMaxAgeHours`). Recorded as a known cost on `HasAkasAsync` rather than hidden.
+- **Item 6 reuses the set the season headers already count.** `ReadyCount` sums
+  `SeasonGroupViewModel.DisplayableCount` — the numeric form of the header's `CountText`, which is
+  `Episodes.Count` once rows are materialized and the eager count while they are deferred. That is exactly
+  `InlineEpisodeRules.IsListable` (aired, unwatched, regular or significant special), so the badge and the
+  list under it can never disagree, and the card issues no query to produce it. It is *not*
+  `watched_regular/total_regular`, which counts unaired episodes — the user's complaint in one sentence.
+- **Item 7 is a two-collection move, not a re-projection.** The card raises `BecameEmpty` when
+  `OnSeasonEmptied` removes its last group; the list removes the card from `StartedShows` and appends it to
+  `StartedWaitingShows` (only when the checkbox is on — otherwise it is simply removed). `ApplyFilterAndSort()`
+  is explicitly not called: it re-runs the LINQ chain and re-syncs every bound card, which is the redraw the
+  user ruled out. The card stays in `_allCards`, so the next real load re-partitions it identically and the two
+  paths cannot drift. The move lands ~1.5 s after the checkbox because that is
+  `SeasonGroupViewModel.WatchedRowRemovalDelay` — the row shows its checked state first, then leaves.
+- The header button reuses `ManageViewModel`'s run pattern verbatim (`Task.Run` + `UiThreadProgress<T>` +
+  per-run CTS detached in `finally`) rather than inventing a second one, and reloads only the My Shows tab —
+  the only list whose data the job writes.
+
+**Deviation from plan.** `global.json` in the working tree had been changed to `"version": "10.0.400"`. Under
+SDK 10 the solution does **not** build: 61 pre-existing `CA1873`/`IDE0161` diagnostics become errors
+(`TreatWarningsAsErrors` + `AnalysisLevel=latest-all`), and the same 61 fail on a stashed clean tree — none of
+them in files this step touched. This is exactly the set `LOG.md` recorded on 2026-10-07 as "whoever next does
+a clean build should expect it". `IMPLEMENTATION_PLAN.md` step 0.1 pins the .NET 8 band precisely so agents do
+not build against 10, so `global.json` is restored to `8.0.425` (`rollForward: latestFeature`, resolving to the
+installed 8.0.428). If the SDK 10 bump was intentional, the 61 diagnostics have to be fixed before it can hold.
+
+**Verification.**
+
+```
+> dotnet build Shows.sln -v q --nologo --no-incremental
+Build succeeded. 0 Warning(s) 0 Error(s)
+
+> dotnet test Shows.Tests --nologo -v q
+Passed!  - Failed: 0, Passed: 392, Skipped: 0, Total: 392, Duration: 14 s - Shows.Tests.dll (net8.0)
+```
+
+392 = the previous 389 plus the three new akas tests:
+`Fetches_akas_for_a_tracked_show_that_has_none_even_when_it_did_not_change` (absent from the update map, so
+`report.Total == 0` and no payload re-fetch, yet `TitleLocalized` is written — the assertion that fails if the
+fetch is ever moved inside the `needsRefresh` gate), `Akas_are_fetched_once_and_not_refetched_once_stored`
+(the second run asks for nothing, so idempotence holds), and
+`A_show_refreshed_and_missing_akas_gets_both_in_one_pass` (`Total == 1` **and** `Akas == 1` from one pass).
+The first run of the suite failed on `report.Akas` returning 0 — `akasFetched` was counted but never passed to
+`RefreshUpdatedReport`; fixed and re-run.
+
+**New facts learned.**
+- `ShowAka` is `(Name, CountryCode, CountryName)` — positional construction in a test fake is easy to get
+  backwards; the aka's `CountryCode` is what `MapAkasAsync` matches against `Localization.TargetCountryCode`.
+- `RefreshUpdatedReport` is constructed positionally in five places, so a new field needs a default
+  (`int Akas = 0`) to avoid touching every refusal/abort return.
+- `SeasonGroupViewModel` already raised `CountText` on every path that changes the count (row removal, lazy
+  load completion), so the card needed no new plumbing on the group — only a numeric accessor and a
+  `PropertyChanged` subscription.
+
+**Unblocked:** nothing sequenced; all seven items are user-facing on next launch. Item 3's benefit appears the
+next time the header button (or `Shows.Jobs.RefreshUpdated`) runs against a database with aka-less shows.
+
 ### 2026-11-27 — collapse/expand for the Started list, persisted like the pin
 
 **Request.** User, verbatim: "add function to collapse/expand show in started list, next to pin button,

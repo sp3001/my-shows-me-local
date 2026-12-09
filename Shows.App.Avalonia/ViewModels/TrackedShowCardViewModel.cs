@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -408,6 +409,52 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
 
     public bool HasSeasons => Seasons.Count > 0;
 
+    // ---- "Ready to watch" badge ----
+
+    /// <summary>
+    /// How many episodes the user can watch right now: the sum of the seasons' displayable counts, i.e.
+    /// regulars and significant specials that are unwatched and already aired
+    /// (<see cref="InlineEpisodeRules"/>) — exactly the rows the inline lists show. The progress bar counts
+    /// ALL regulars, so it includes unaired episodes; this number deliberately excludes them, which is why
+    /// it is a separate figure rather than a restatement of <see cref="EpisodesText"/>.
+    /// </summary>
+    public int ReadyCount
+    {
+        get
+        {
+            var total = 0;
+            foreach (var season in Seasons)
+            {
+                total += season.DisplayableCount;
+            }
+
+            return total;
+        }
+    }
+
+    /// <summary>The badge's text. Only Started cards render seasons, so the badge is empty elsewhere.</summary>
+    public string ReadyCountText => ReadyCount.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>True when there is something to watch — a card with nothing left shows no badge.</summary>
+    public bool HasReadyBadge => _showSeasons && ReadyCount > 0;
+
+    // A season's count moved (a row was watched and dropped out, or a lazy season's rows just arrived). The
+    // group raises this on the main thread, so the bound badge can be refreshed directly.
+    private void OnSeasonCountChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SeasonGroupViewModel.CountText))
+        {
+            RaiseReadyCount();
+        }
+    }
+
+    private void RaiseReadyCount()
+    {
+        OnPropertyChanged(nameof(ReadyCount));
+        OnPropertyChanged(nameof(ReadyCountText));
+        OnPropertyChanged(nameof(HasReadyBadge));
+    }
+
     /// <summary>True while the first season load is in flight, so the card can show a busy indicator.</summary>
     [ObservableProperty]
     private bool _isBusy;
@@ -455,6 +502,7 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
         // and reuse it without rebuilding (UI memoization — see TrackingViewModel).
         DataSignature = ComputeSignature(Show, card);
         OnPropertyChanged(nameof(HasSeasons));
+        RaiseReadyCount();
     }
 
     private async Task LoadSeasonsAsync()
@@ -483,6 +531,7 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
                 }
 
                 OnPropertyChanged(nameof(HasSeasons));
+                RaiseReadyCount();
                 IsBusy = false;
             });
         }
@@ -548,6 +597,14 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
             }
         }
 
+        // The badge is the sum of the groups' counts, so it has to know when one of them moves. The groups
+        // raise CountText changes on the main thread (row removal / lazy load completion both marshal
+        // there), and a group is never re-parented to another card, so no unsubscribe is needed.
+        foreach (var group in groups)
+        {
+            group.PropertyChanged += OnSeasonCountChanged;
+        }
+
         return groups;
     }
 
@@ -559,9 +616,28 @@ public sealed partial class TrackedShowCardViewModel : ObservableObject
     {
         if (Seasons.Remove(group))
         {
+            group.PropertyChanged -= OnSeasonCountChanged;
             OnPropertyChanged(nameof(HasSeasons));
+            RaiseReadyCount();
+
+            // The last season just went away, so the card has nothing left to watch. The Started list moves
+            // it into the "Waiting for new episodes" section (see TrackingViewModel.OnCardBecameEmpty) —
+            // raised here rather than left to the next full reload so the card moves the moment the user
+            // checks the final episode.
+            if (Seasons.Count == 0)
+            {
+                BecameEmpty?.Invoke(this, EventArgs.Empty);
+            }
         }
     }
+
+    /// <summary>
+    /// Raised on the main thread when the card's last displayable season is removed — i.e. the user has
+    /// watched everything that has aired. The Started list handles this with a targeted move between its
+    /// two sections; deliberately NOT a request to re-run the whole projection, which the user ruled out
+    /// for this interaction (a check must not redraw the list).
+    /// </summary>
+    public event EventHandler? BecameEmpty;
 
     // The lazy per-season fetch, handed to a collapsed SeasonGroupViewModel. Runs in its own scope.
     private async Task<IReadOnlyList<Episode>> LoadSeasonCoreAsync(long seasonId, DateOnly today)

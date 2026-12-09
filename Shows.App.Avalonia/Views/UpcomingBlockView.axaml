@@ -7,8 +7,8 @@
              x:Class="Shows.App.Avalonia.Views.UpcomingBlockView"
              x:DataType="vm:UpcomingBlockViewModel">
 
-    <!-- One Upcoming date block (improvement 4 follow-up): an optional caption ("This Week") over its day
-         groups. The "This Week" block is tinted with a NEUTRAL gray (HighlightBrush — no purple, which
+    <!-- One Upcoming date block (improvement 4 follow-up): an optional caption ("Next 7 days") over its day
+         groups. The "Next 7 days" block is tinted with a NEUTRAL gray (HighlightBrush — no purple, which
          clashed with the theme); the "Other" block has no caption and no tint, so the two are visually
          distinct. Days render through the ViewLocator (UpcomingDayViewModel -> UpcomingDayView). -->
     <Border x:Name="BlockBorder" CornerRadius="10" Padding="10,8" Margin="0,0,0,12">

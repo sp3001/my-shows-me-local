@@ -79,14 +79,13 @@ public sealed partial class ShowCardViewModel : ObservableObject
 
     public string? StatusText => Show.StatusRaw;
 
-    public string? RatingText =>
-        Show.RatingAverage is null ? null : Show.RatingAverage.Value.ToString("0.0", CultureInfo.InvariantCulture);
+    public string? RatingText => Show.RatingAverage?.ToString("0.0", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// TVmaze's rating as a grey chip on the title line (user request: it sat at the end of the meta line,
     /// where a long genre list pushed it out of sight). Null hides the chip.
     /// </summary>
-    public string? RatingChipText => RatingText is { Length: > 0 } rating ? "\u2605 " + rating : null;
+    public string? RatingChipText => RatingText is null ? null : "\u2605 " + RatingText;
 
     /// <summary>
     /// The country as a grey chip on the title line. The read model already carries the finished label

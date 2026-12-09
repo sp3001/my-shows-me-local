@@ -518,7 +518,7 @@ public sealed partial class ShowDetailsViewModel : ObservableObject
 
     // One line per disagreement, labelled by kind. The (season, episode) label uses the denormalised
     // numbers so an imdb_only row (no episode row) still reads "S01E05".
-    private static string? FormatMismatches(IReadOnlyList<EpisodeMismatch> mismatches)
+    private static string? FormatMismatches(List<EpisodeMismatch> mismatches)
     {
         if (mismatches.Count == 0)
         {
@@ -550,7 +550,7 @@ public sealed partial class ShowDetailsViewModel : ObservableObject
 
     // Collapsed one-line count of the minor differences, grouped by kind in a stable order, e.g.
     // "12 title / 40 runtime / 3 air-date differences". Null when there are none (nothing to summarise).
-    private static string? FormatMinorSummary(IReadOnlyList<EpisodeMismatch> minor)
+    private static string? FormatMinorSummary(List<EpisodeMismatch> minor)
     {
         if (minor.Count == 0)
         {

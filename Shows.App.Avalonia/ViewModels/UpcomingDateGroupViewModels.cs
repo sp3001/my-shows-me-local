@@ -8,8 +8,8 @@ namespace Shows.App.Avalonia.ViewModels;
 
 /// <summary>
 /// The Upcoming tab regrouped by <b>date</b> (improvement 4 follow-up). The tab used to lead with the show
-/// and nest its seasons; the user asked instead for two date blocks — a highlighted <b>This Week</b>
-/// (today through today + 7 days, hidden when empty) and an unlabelled <b>Other</b> — each holding day
+/// and nest its seasons; the user asked instead for two date blocks — a highlighted <b>Next 7 days</b>
+/// (today through today + 6 days, hidden when empty) and an unlabelled <b>Other</b> — each holding day
 /// groups, and each day a header over its episode rows.
 /// </summary>
 /// <remarks>
@@ -29,12 +29,12 @@ public sealed class UpcomingBlockViewModel : ObservableObject
         Days = days;
     }
 
-    /// <summary>The block heading ("This Week"), or null for the unlabelled "Other" block.</summary>
+    /// <summary>The block heading ("Next 7 days"), or null for the unlabelled "Other" block.</summary>
     public string? Caption { get; }
 
     public bool HasCaption => !string.IsNullOrEmpty(Caption);
 
-    /// <summary>True for the "This Week" block, which the view tints with a soft background.</summary>
+    /// <summary>True for the "Next 7 days" block, which the view tints with a soft background.</summary>
     public bool IsHighlighted { get; }
 
     /// <summary>The day groups inside this block, soonest date first.</summary>

@@ -92,6 +92,25 @@ public sealed class TvmazeShowMapper(
     }
 
     /// <summary>
+    /// Whether any <c>tvmaze_akas</c> row exists for a show — the same source-table containment reason as
+    /// <see cref="GetProviderUpdatedAsync"/> (SPEC R11): a job may not query <c>tvmaze_*</c> itself, so the
+    /// <c>RefreshUpdated</c> job asks the mapper whether a show has ever had its akas stored.
+    /// </summary>
+    /// <remarks>
+    /// <b>Empty is not proof of "never fetched".</b> A show TVmaze has no akas for legitimately has zero
+    /// rows, so this returns false for it every run and the caller re-checks it. That is deliberate: the
+    /// alternative is a "akas fetched" column (a schema change for a convenience), and the repeat check
+    /// costs a conditional GET at worst — the response is served from <c>http_cache</c> while it is fresh
+    /// (<c>CacheOptions.NoValidatorCacheMaxAgeHours</c>). A show that gains its first aka upstream is picked
+    /// up by the same path.
+    /// </remarks>
+    public async Task<bool> HasAkasAsync(int tvmazeId, CancellationToken cancellationToken) =>
+        await context.TvmazeAkas
+            .AsNoTracking()
+            .AnyAsync(a => a.TvmazeShowId == tvmazeId, cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>
     /// Maps an already-fetched payload. This is the overload a job uses — it owns fetching so
     /// <c>http_cache</c> and throttling apply (step 2.6), and hands the verbatim rows here.
     /// </summary>

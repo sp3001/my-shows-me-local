@@ -183,6 +183,29 @@
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
+    <!-- The "ready to watch" count on a Started card's title line: a small circle with the number of episodes
+         that are aired and unwatched, notification-style. Outlined rather than filled (user: the solid accent was
+         too bright next to the title) — the accent border and digit still separate it from the tonal chips.
+         MinWidth keeps a single digit round; the wider MinWidth lets "12" or "143" stretch into a pill instead
+         of clipping. Padding is 1 less per side than the filled version so the outline costs no width. -->
+    <Style Selector="Border.badge">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="MinWidth" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.badge">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- ============ Clickable rating stars ============ -->
 
     <!-- One star of the rating widget. Empty by default (muted); the .fill class — set from the view via

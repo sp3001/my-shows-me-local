@@ -103,6 +103,10 @@ dotnet_diagnostic.CA1812.severity = none
 dotnet_diagnostic.CA1819.severity = none
 dotnet_diagnostic.CA1822.severity = suggestion
 dotnet_diagnostic.CA1848.severity = none
+# CA1873 is CA1848's other half: both ask for LoggerMessage source-generated
+# logging on every call site. The app logs a handful of lines per job run, so
+# the guard would cost more in noise than the unused string formatting does.
+dotnet_diagnostic.CA1873.severity = none
 dotnet_diagnostic.CA1861.severity = suggestion
 dotnet_diagnostic.CA1863.severity = none
 dotnet_diagnostic.CA2007.severity = none
@@ -125,10 +129,31 @@ dotnet_diagnostic.CA1050.severity = suggestion
 dotnet_diagnostic.CA1002.severity = none
 
 # ---------------------------------------------------------------------------
+# EF Core generates migrations with block-scoped namespaces, and every future
+# `dotnet ef migrations add` would reintroduce them. Converting by hand would
+# be undone by the next migration, so the file-scoped-namespace rule is relaxed
+# for generated code only -- hand-written code stays at file_scoped:error.
+# ---------------------------------------------------------------------------
+
+[Shows.Infrastructure/Persistence/Migrations/**]
+dotnet_diagnostic.IDE0161.severity = none
+
+# ---------------------------------------------------------------------------
 # Test project: xUnit facts/theory data and assertion helpers legitimately
 # break production-shape rules. Scoped by path so it matches every file in the
 # test project, not only files named *.Tests.cs.
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Desktop app head: CA1515 wants every type internal because nothing outside
+# the assembly references it. True for the view models, but Avalonia resolves
+# DataContext bindings and DataTemplates by type name, so making them internal
+# is a runtime-binding risk bought for a design opinion. Same reasoning the
+# test project already applies.
+# ---------------------------------------------------------------------------
+
+[Shows.App.Avalonia/**]
+dotnet_diagnostic.CA1515.severity = none
 
 [Shows.Tests/**]
 dotnet_diagnostic.CA1707.severity = none

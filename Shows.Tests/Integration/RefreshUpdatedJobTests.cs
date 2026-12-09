@@ -166,6 +166,69 @@ public sealed class RefreshUpdatedJobTests : IDisposable
         Assert.Equal(2, run.ItemsChanged);
     }
 
+    [Fact]
+    public async Task Fetches_akas_for_a_tracked_show_that_has_none_even_when_it_did_not_change()
+    {
+        // The akas backfill is independent of the update map: 901 is absent from the map (nothing changed on
+        // TVmaze) but has no stored akas, so its alternate title is still missing. Gating the akas fetch on
+        // the timestamp comparison would leave this show title-less forever.
+        SeedTracked(901, storedProviderUpdated: 1000);
+        var provider = new FakeProvider()
+            .WithUpdates(new())
+            .WithAkas(901, ("RU", "Тестовое шоу"));
+        var source = new FakeSource();
+
+        var report = await RunJob(provider, source);
+
+        Assert.Equal([901], provider.AkasRequestedIds.ToArray());
+        Assert.Empty(source.RequestedIds);      // no payload re-fetch — nothing was updated
+        Assert.Equal(0, report.Total);           // a backfill is not a refresh
+        Assert.Equal(1, report.Changed);         // the localized title was set
+
+        await using var db = CreateContext();
+        Assert.Equal("Тестовое шоу", db.TrackedShows.Single(s => s.TvmazeId == 901).TitleLocalized);
+    }
+
+    [Fact]
+    public async Task Akas_are_fetched_once_and_not_refetched_once_stored()
+    {
+        SeedTracked(911, storedProviderUpdated: 1000);
+        var provider = new FakeProvider()
+            .WithUpdates(new())
+            .WithAkas(911, ("RU", "Другое название"));
+        var source = new FakeSource();
+
+        await RunJob(provider, source);
+        Assert.Equal([911], provider.AkasRequestedIds.ToArray());
+
+        // The rows the mapper wrote are what HasAkasAsync looks for, so the second run sees them and asks
+        // for nothing. (A show TVmaze genuinely has no akas for is re-checked every run — see the note on
+        // TvmazeShowMapper.HasAkasAsync.)
+        var second = await RunJob(provider, source);
+        Assert.Equal([911], provider.AkasRequestedIds.ToArray());
+        Assert.Equal(0, second.Changed);
+    }
+
+    [Fact]
+    public async Task A_show_refreshed_and_missing_akas_gets_both_in_one_pass()
+    {
+        SeedTracked(921, storedProviderUpdated: 1000);
+        var provider = new FakeProvider()
+            .WithUpdates(new() { [921] = 2000 })
+            .WithAkas(921, ("RU", "Обновлённое шоу"));
+        var source = new FakeSource().With(921, "Running", episodes: 1, updated: 2000);
+
+        var report = await RunJob(provider, source);
+
+        Assert.Equal([921], source.RequestedIds.ToArray());
+        Assert.Equal([921], provider.AkasRequestedIds.ToArray());
+        Assert.Equal(1, report.Total);
+        Assert.Equal(1, report.Akas);
+
+        await using var db = CreateContext();
+        Assert.Equal("Обновлённое шоу", db.TrackedShows.Single(s => s.TvmazeId == 921).TitleLocalized);
+    }
+
     // ---- helpers ----
 
     private async Task<RefreshUpdatedReport> RunJob(
@@ -270,10 +333,23 @@ public sealed class RefreshUpdatedJobTests : IDisposable
     private sealed class FakeProvider : ICatalogProvider
     {
         private Dictionary<int, long> _updates = new();
+        private readonly Dictionary<int, List<ShowAka>> _akas = new();
         private bool _unavailable;
 
         /// <summary>How many times the bulk map was fetched (asserts a refused run never fetches).</summary>
         public int MapCalls { get; private set; }
+
+        /// <summary>The shows whose akas endpoint was called, in order.</summary>
+        public List<int> AkasRequestedIds { get; } = [];
+
+        /// <summary>Supplies a show's akas; a show with no entry returns an empty list ("TVmaze has none").</summary>
+        public FakeProvider WithAkas(int tvmazeId, params (string Country, string Name)[] akas)
+        {
+            _akas[tvmazeId] = akas
+                .Select(a => new ShowAka(a.Name, a.Country, a.Country))
+                .ToList();
+            return this;
+        }
 
         public FakeProvider WithUpdates(Dictionary<int, long> updates)
         {
@@ -303,7 +379,12 @@ public sealed class RefreshUpdatedJobTests : IDisposable
         public Task<CatalogShow?> GetShowAsync(int id, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<EpisodeCatalogInfo>> GetEpisodesAsync(int id, CancellationToken ct) => throw new NotSupportedException();
         public Task<int?> LookupByImdbIdAsync(string imdb, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ShowAka>> GetAkasAsync(int id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ShowAka>> GetAkasAsync(int id, CancellationToken ct)
+        {
+            AkasRequestedIds.Add(id);
+            return Task.FromResult<IReadOnlyList<ShowAka>>(
+                _akas.TryGetValue(id, out var list) ? list : []);
+        }
     }
 
     /// <summary>Supplies the per-show re-fetch payload; can simulate one show being unreachable.</summary>

@@ -10,7 +10,7 @@ public partial class UpcomingBlockView : UserControl
         InitializeComponent();
     }
 
-    // The "This Week" block gets a neutral gray tint; "Other" stays transparent. Applied on bind and
+    // The "Next 7 days" block gets a neutral gray tint; "Other" stays transparent. Applied on bind and
     // whenever the DataContext is re-set (a Border background is not bound here so the two blocks can
     // share one view).
     protected override void OnDataContextChanged(EventArgs e)

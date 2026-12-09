@@ -118,7 +118,7 @@ public sealed partial class TrackingViewModel : ObservableObject
 
     /// <summary>
     /// The Upcoming tab's date blocks (improvement 4, regrouped by date): the Started shows'
-    /// unknown-or-future episodes grouped into a highlighted "This Week" block (hidden when empty) and an
+    /// unknown-or-future episodes grouped into a highlighted "Next 7 days" block (hidden when empty) and an
     /// unlabelled "Other" block, each holding day groups. Bound to a dedicated list shown only when
     /// <see cref="IsUpcoming"/>. Populated by a separate batched read, then grouped here.
     /// </summary>
@@ -414,6 +414,7 @@ public sealed partial class TrackingViewModel : ObservableObject
                     // already subscribed from when it was first built; the card and this list share a
                     // lifetime (the card cache owns the card), so no unsubscribe is needed.
                     card.PinToggled += OnCardPinToggled;
+                    card.BecameEmpty += OnCardBecameEmpty;
                     if (cardSeasons is not null)
                     {
                         // Build the season groups now, before the card is bound to any view — a brand-new
@@ -494,7 +495,7 @@ public sealed partial class TrackingViewModel : ObservableObject
     private void ApplyFilterAndSort()
     {
         // The Upcoming view (improvement 4, regrouped by date) is a different shape — a flat episode list
-        // grouped into date blocks. Filter by show title, then group the survivors into This Week / Other
+        // grouped into date blocks. Filter by show title, then group the survivors into Next 7 days / Other
         // blocks and day groups. The rows arrive soonest-first, so grouping is a single ordered pass.
         // The Updates tab (improvement 25): filter each section by show title, then rebuild the four
         // sections. The use case already ordered each one, so filtering preserves the order and an empty
@@ -527,9 +528,9 @@ public sealed partial class TrackingViewModel : ObservableObject
                 }
             }
 
-            Add("Ended Shows", _allUpdates.Ended, showStatus: false);
+            Add("Ended Shows", _allUpdates.Ended, showStatus: true);
             Add("Renewed Shows", _allUpdates.Renewed, showStatus: true);
-            Add("Updated Lately", _allUpdates.Updated, showStatus: false);
+            Add("Updated Lately", _allUpdates.Updated, showStatus: true);
 
             var watched = _allUpdates.RecentlyWatched
                 .Where(r => Matches(r.Show, updatesFilter))
@@ -648,15 +649,48 @@ public sealed partial class TrackingViewModel : ObservableObject
     // unchanged apart from the flag the card already carries.
     private void OnCardPinToggled(object? sender, EventArgs e) => ApplyFilterAndSort();
 
+    // The user watched the last already-aired episode of a Started show, so its card has no seasons left and
+    // belongs in "Waiting for new episodes" (improvement 4's split). The card raised this instead of the list
+    // noticing on the next load, which is why the show used to sit in the active section showing an empty
+    // body until the user switched tabs.
+    //
+    // This is a targeted two-collection move, NOT ApplyFilterAndSort(): the user ruled out a full projection
+    // per checkbox (it re-runs the LINQ chain and re-syncs every bound card). Removing one item from one list
+    // and inserting it into another touches exactly two realized views; every other card's container is
+    // untouched. The card stays in _allCards, so the next real load re-partitions it the same way and the
+    // two paths cannot drift.
+    private void OnCardBecameEmpty(object? sender, EventArgs e)
+    {
+        if (sender is not TrackedShowCardViewModel card || !IsStartedView)
+        {
+            return;
+        }
+
+        if (!StartedShows.Remove(card))
+        {
+            return; // filtered out, or already moved — nothing to do
+        }
+
+        if (ShowWaitingShows && !StartedWaitingShows.Contains(card))
+        {
+            // Appended last: the show the user just finished is the newest arrival in the section. The next
+            // load sorts it with the rest.
+            StartedWaitingShows.Add(card);
+        }
+
+        OnPropertyChanged(nameof(ShowWaitingSection));
+    }
+
     // Groups the (already soonest-first) upcoming rows into the two date blocks the tab shows: a highlighted
-    // "This Week" (air date from today through today + 7 days, dropped when empty) and an unlabelled
-    // "Other" (everything later, plus the undated rows the use case sorted last). Within a block, rows are
-    // grouped by their exact air date into day groups; the rows arrive ordered, so a running dictionary
-    // preserves first-seen order. An undated episode forms a single "Unknown date" day in "Other".
+    // "Next 7 days" (air date from today through today + 6 days — seven calendar days counting today,
+    // dropped when empty) and an unlabelled "Other" (everything later, plus the undated rows the use case
+    // sorted last). Within a block, rows are grouped by their exact air date into day groups; the rows arrive
+    // ordered, so a running dictionary preserves first-seen order. An undated episode forms a single "Unknown
+    // date" day in "Other".
     private static List<UpcomingBlockViewModel> GroupUpcomingByDate(
         IReadOnlyList<UpcomingEpisode> rows, DateOnly today)
     {
-        var weekEnd = today.AddDays(7);
+        var weekEnd = today.AddDays(6);
 
         // Two ordered day buckets keyed by air date (null = the undated bucket). A Dictionary preserves the
         // insertion order of keys it has never had a collision on, but to be explicit we keep the day list
@@ -677,7 +711,7 @@ public sealed partial class TrackingViewModel : ObservableObject
                 {
                     day = new UpcomingDayViewModel(d);
                     dayByDate[d] = day;
-                    // A dated episode is "This Week" only when its date falls in [today, today + 7].
+                    // A dated episode is in "Next 7 days" only when its date falls in [today, today + 6].
                     (d >= today && d <= weekEnd ? thisWeek : other).Add(day);
                 }
             }
@@ -699,7 +733,7 @@ public sealed partial class TrackingViewModel : ObservableObject
         var blocks = new List<UpcomingBlockViewModel>();
         if (thisWeek.Count > 0)
         {
-            blocks.Add(new UpcomingBlockViewModel("This Week", isHighlighted: true, thisWeek));
+            blocks.Add(new UpcomingBlockViewModel("Next 7 days", isHighlighted: true, thisWeek));
         }
 
         if (other.Count > 0)

@@ -17,42 +17,47 @@
          current (a tab or a pushed details page) to its view. A Back button appears only when a details
          page is pushed over a tab (CanGoBack). -->
     <DockPanel>
-        <!-- Header: a brand mark + the tab strip on the left, a Back button on the right (shown only over
-             a details page). The ListBox is the tab strip — it gives the active-tab highlight for free and
-             drives SelectedTab, which clears any details page and shows the tab. The tabStrip class (see
-             Controls.axaml) renders the items as clean pill tabs. -->
+        <!-- Header: the tab strip on the left, a Back button on the right (shown only over a details
+             page). The ListBox is the tab strip — it gives the active-tab highlight for free and drives
+             SelectedTab, which clears any details page and shows the tab. The tabStrip class (see
+             Controls.axaml) renders the items as clean pill tabs. The brand mark was dropped: the window
+             title already says "Shows", so the label repeated the tab name and did nothing.
+             The refresh button runs the RefreshUpdated job in-process (same path Manage uses) and sits at
+             the end of the tab row, where the user asked for it. -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,10">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Border Background="{DynamicResource AccentBrush}" CornerRadius="7"
-                            Width="26" Height="26">
-                        <TextBlock Text="S" FontSize="15" FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentTextBrush}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="Shows" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+                    <ListBox Classes="tabStrip"
+                             ItemsSource="{Binding Tabs}"
+                             SelectedItem="{Binding SelectedTab}"
+                             Background="Transparent" BorderThickness="0"
+                             VerticalAlignment="Center">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="4" />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ShellTab">
+                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Button Classes="ghost"
+                            Command="{Binding RefreshUpdatedCommand}"
+                            IsEnabled="{Binding CanRefresh}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Check TVmaze for new episodes of the shows you track, and pick up alternate titles">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="&#x21bb;" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding RefreshText}" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
-                <ListBox Grid.Column="1" Classes="tabStrip"
-                         ItemsSource="{Binding Tabs}"
-                         SelectedItem="{Binding SelectedTab}"
-                         Background="Transparent" BorderThickness="0"
-                         HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="4" />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ShellTab">
-                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <Button Grid.Column="2" Classes="secondary" Content="← Back"
+                <Button Grid.Column="1" Classes="secondary" Content="← Back"
                         Command="{Binding GoBackCommand}"
                         IsVisible="{Binding CanGoBack}"
                         VerticalAlignment="Center" />

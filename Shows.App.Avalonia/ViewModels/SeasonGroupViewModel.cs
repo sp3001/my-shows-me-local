@@ -190,6 +190,14 @@ public sealed partial class SeasonGroupViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The numeric form of <see cref="CountText"/> — the group's current displayable-episode count, from the
+    /// live rows once they are materialized and from the eager count while they are deferred. The card sums
+    /// this over its seasons for the "ready to watch" badge; the string is for the header, the number for
+    /// arithmetic.
+    /// </summary>
+    public int DisplayableCount => _rowsBuilt ? Episodes.Count : _eagerCount ?? 0;
+
     /// <summary>The header's chevron: ▾ when expanded, ▸ when collapsed (the card's per-season toggle).</summary>
     public string Chevron => IsExpanded ? "\u25be" : "\u25b8";
 

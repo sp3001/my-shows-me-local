@@ -20,10 +20,10 @@ not_authoritative_for:
 > Protocol: `../AGENTS.md`. Ownership of every fact in this repo: the `authority` front matter of
 > each document. If two documents disagree, read the one that declares the fact.
 
-**Last updated:** 2026-10-31
+**Last updated:** 2026-11-27
 **Overall status:** **Phases 0–6 are complete; steps 7.1–7.5, 8.1 and 8.4 are done** — steps 0.1–0.8,
 1.1–1.6, 2.1–2.6, 3.1–3.2, 4.1–4.2, 5.1–5.3, 6.1, 7.1–7.5, 8.1 and 8.4 are done. Solution
-builds with zero warnings, 386 tests pass, all seven job shells run and exit 0, and the Avalonia UI head
+builds with zero warnings, 392 tests pass, all seven job shells run and exit 0, and the Avalonia UI head
 builds. The UI head is **Avalonia** (`Shows.App.Avalonia`); the MAUI head (`Shows.App`) was removed
 (ADR-033, supersedes ADR-001).
 **Discovery buckets corrected 2026-10-06** (user fix): *New* = any season-1 episode after `windowStart`,
@@ -76,6 +76,19 @@ terminal shows' end dates and all 554 `tvmaze_updated_at`, but the projected sec
 than 60 days, and no renewal has been observed since the mapper started observing them. **User action: run
 `StatusRecheck` and `RefreshUpdated`** (Manage page) to populate Renewed and refresh Updated Lately.
 `0011` is already applied to `data/shows.db` (the app applied it on start during this step).
+**Seven UI improvements landed 2026-11-27** (improvement 27, `LOG.md`): the dead "Shows" brand label is gone
+from the header; a **Refresh** button sits after the My Shows tab and runs `RefreshUpdated` in the background
+(`IJobRunner` in `ShellViewModel`, progress in the button's own text, list reloaded on completion); that job now
+also backfills **akas** for any active show with none, sharing one `MaxRequestsPerRun` budget with the refresh
+fetch; the Upcoming block reads **"Next 7 days"** instead of "This Week"; every Updates-tab section shows the
+status chip; Started cards carry an **aired-unwatched count badge** (`ReadyCount`, the same `IsListable` set the
+season headers count, so unaired episodes are excluded); and checking the last episode of a Started show moves
+its card into the "Waiting for new episodes" group immediately, via a targeted two-collection move on a
+`BecameEmpty` event rather than a list redraw. **The SDK pin moved to 10** (`global.json` → `10.0.400`,
+`rollForward: latestFeature`; `TargetFramework` stays `net8.0`) because VS Code's C# Doctor requires it — the
+new analyzer set that came with it was resolved per-diagnostic in `.editorconfig` (CA1873 off, alongside the
+CA1848 it pairs with; IDE0161 off for EF-generated migrations only) plus three real fixes in
+`ShowCardViewModel`/`ShowDetailsViewModel`.
 **Per-tab sort, tighter season rows and inline chips landed 2026-10-31** (improvement 26, `LOG.md`): the sort
 combo is now remembered **per tab** — `started_sort` / `later_sort` / `cancelled_sort` / `finished_sort` — and
 restored when the tab is selected, so switching Started → Later swaps the combo to Later's saved order without
@@ -205,7 +218,7 @@ transaction, four-branch watch backfill), proven by 12 integration tests on a te
 **not** been run against the real `data/shows.db` — that is the user's action; the DB was backed up to
 `backup/pre-promote-20260930-002807/` first.
 
-What is **not** built yet: the docker-readiness pass (8.3) and the consolidated integration-test pass (8.2) — **both postponed 2026-09-30** at the user's direction. Priority shifted to fixing the defects and UX gaps recorded in `docs/user-issues.md`; **every issue and improvement there is now done** (the last two — improvement 16, a time-based HTTP-cache fallback for validator-less responses, and improvement 20, TVmaze/IMDb links on the search-details page built from the id with the URL formats in `appsettings` — landed 2026-10-02; improvement 21, the country-from-language display fallback, landed 2026-10-07; improvements 22–24, the title-line chips and the fuller details/Started episode rows, landed 2026-10-31; improvement 25, the Updates tab and the status-transition dates it required, landed 2026-10-31; improvement 26, per-tab persisted sort plus the `Preferences` static-init defect that had silently defeated it, landed 2026-10-31; see `LOG.md`). Phase 8 can resume.
+What is **not** built yet: the docker-readiness pass (8.3) and the consolidated integration-test pass (8.2) — **both postponed 2026-09-30** at the user's direction. Priority shifted to fixing the defects and UX gaps recorded in `docs/user-issues.md`; **every issue and improvement there is now done** (the last two — improvement 16, a time-based HTTP-cache fallback for validator-less responses, and improvement 20, TVmaze/IMDb links on the search-details page built from the id with the URL formats in `appsettings` — landed 2026-10-02; improvement 21, the country-from-language display fallback, landed 2026-10-07; improvements 22–24, the title-line chips and the fuller details/Started episode rows, landed 2026-10-31; improvement 25, the Updates tab and the status-transition dates it required, landed 2026-10-31; improvement 26, per-tab persisted sort plus the `Preferences` static-init defect that had silently defeated it, landed 2026-10-31; improvement 27, the seven-item UI batch (header refresh button, akas backfill in `RefreshUpdated`, Next-7-days, Updates status chips, Started ready-count badge, immediate move to the waiting group) and the move to SDK 10, landed 2026-11-27; see `LOG.md`). Phase 8 can resume.
 The `Enrichment` IMDb-driven mode (7.3) is now built (ADR-031 — see below).
 The two airing-catalog jobs —
 **7.1 `EpisodeRefresh` and 7.2 `StatusRecheck`** — are now built: one shared `ShowRefreshJob` body (select →

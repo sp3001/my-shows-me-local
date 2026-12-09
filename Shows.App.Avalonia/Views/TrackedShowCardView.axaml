@@ -53,6 +53,12 @@
                         <TextBlock Classes="link" Text="{Binding PrimaryTitle}" FontSize="15"
                                    FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"
                                    PointerPressed="OnOpenDetails" />
+                        <!-- The "ready to watch" count (aired and unwatched), right after the title. The
+                             progress bar below counts ALL regulars including unaired ones, so this is the
+                             number that actually answers "what can I watch now". Started cards only. -->
+                        <Border Classes="badge" IsVisible="{Binding HasReadyBadge}">
+                            <TextBlock Classes="badge" Text="{Binding ReadyCountText}" />
+                        </Border>
                         <TextBlock Classes="chipDot" Text="·" VerticalAlignment="Center"
                                    IsVisible="{Binding ShowTitleChipSeparator}" />
                         <Border Classes="chip" VerticalAlignment="Center"
