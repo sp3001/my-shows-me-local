@@ -200,7 +200,8 @@ in `Program.cs`.** Separate projects because the user runs them manually on diff
     "ArchiveMaxAgeDays": 60,
     "PageSize": 30,
     "RefreshHours": 24,
-    "ScheduleSourcePath": ""
+    "ScheduleSourcePath": "",
+    "ImdbGenreEnrichment": false
   }
 }
 ```
@@ -266,6 +267,16 @@ capture through today's parser is the intended behaviour. The captures live in t
 data rather than user watch history, but are included in a database backup; a lost archive only empties
 the look-back window until it refills. Existing `cache/discovery/schedule-*.json` files are left
 untouched and are not imported, so the DB archive starts fresh after this storage change (ADR-035).
+
+A fourth, optional key serves the archive's known weakness: a show that survives **only** in an archived
+capture carries the genres TVmaze reported on the capture day, and TVmaze adds genres late — so the
+Discovery card can show one genre while the details page (a live read) shows three.
+`ImdbGenreEnrichment` (default `false`) makes the snapshot build stream `title.basics.tsv` once and union
+the IMDb `genres` onto exactly those archive-only shows that carry an `externals.imdb` id; live-schedule
+shows are never touched. It is off by default because the scan is a ~1 GB pass per refresh (measured ~4 s
+on the development machine) and IMDb's genre vocabulary deliberately differs from TVmaze's — no mapping is
+applied, TVmaze's values stay first. A missing dataset file is a warning, not a failure: the feed keeps
+serving with its TVmaze genres.
 
 `Cache.NoValidatorCacheMaxAgeHours` (user-issues improvement 16) is the time-based fallback for a cached
 response that carries **no** ETag/Last-Modified: with no validator to revalidate against, such an entry is

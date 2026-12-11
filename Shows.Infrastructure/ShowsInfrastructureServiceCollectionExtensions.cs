@@ -192,12 +192,20 @@ public static class ShowsInfrastructureServiceCollectionExtensions
             new Shows.Infrastructure.Discovery.ScheduleArchive(
                 sp.GetRequiredService<IDbContextFactory<ShowsDbContext>>(),
                 sp.GetRequiredService<ILogger<Shows.Infrastructure.Discovery.ScheduleArchive>>()));
+        // The optional IMDb genre top-up for archive-only Discovery shows. Stateless over the dataset
+        // file on disk, so a singleton beside the source that calls it once per snapshot build.
+        services.AddSingleton<Shows.Infrastructure.Discovery.ImdbGenreEnricher>(sp =>
+            new Shows.Infrastructure.Discovery.ImdbGenreEnricher(
+                sp.GetRequiredService<DataPaths>(),
+                sp.GetRequiredService<IOptions<ShowsOptions>>(),
+                sp.GetRequiredService<ILogger<Shows.Infrastructure.Discovery.ImdbGenreEnricher>>()));
         services.AddSingleton<Shows.Application.IDiscoverySource>(sp => new Shows.Infrastructure.Discovery.ScheduleDiscoverySource(
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<IServiceScopeFactory>(),
             sp.GetRequiredService<DataPaths>(),
             sp.GetRequiredService<IOptions<ShowsOptions>>(),
             sp.GetRequiredService<Shows.Infrastructure.Discovery.ScheduleArchive>(),
+            sp.GetRequiredService<Shows.Infrastructure.Discovery.ImdbGenreEnricher>(),
             sp.GetRequiredService<ILogger<Shows.Infrastructure.Discovery.ScheduleDiscoverySource>>()));
 
         // The two-phase import's staging writer (step 2.1). Scoped with the context it writes through.

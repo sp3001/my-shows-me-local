@@ -55,6 +55,7 @@ internal sealed class ScheduleDiscoverySource(
     DataPaths paths,
     IOptions<ShowsOptions> options,
     ScheduleArchive archive,
+    ImdbGenreEnricher imdbGenres,
     ILogger<ScheduleDiscoverySource> logger) : IDiscoverySource, IDisposable
 {
     private const string Host = "api.tvmaze.com";
@@ -228,7 +229,20 @@ internal sealed class ScheduleDiscoverySource(
             }
         }
 
-        return ScheduleMerge.Merge(fresh, layers);
+        var merged = ScheduleMerge.Merge(fresh, layers);
+
+        // Optional IMDb genre top-up for shows that exist only in an archived layer (their TVmaze genres
+        // are frozen at the capture day). Live-schedule entries are excluded by the id set, so today's
+        // payload is never overwritten. No-op unless DiscoveryOptions.ImdbGenreEnrichment is on.
+        //
+        // Off-thread, unlike the query in GetPageAsync: this scans a ~1.1 GB TSV (measured ~4 s) and the
+        // cold refresh is reached from the UI thread, where it would block the dispatcher so hard that the
+        // page's own busy bar cannot animate — the reported "app freezes". The thread trap that keeps the
+        // QUERY inline does not apply here: this await is only ever reached on a path that takes seconds,
+        // so the task is never already-completed when the UI caller awaits it, and the continuation is
+        // therefore always posted back to the captured UI context.
+        var liveIds = new HashSet<int>(fresh.Select(e => e.TvmazeId));
+        return await Task.Run(() => imdbGenres.Enrich(merged, liveIds, ct), ct).ConfigureAwait(false);
     }
 
     private bool IsFresh() =>

@@ -23,7 +23,130 @@ not verification for a data step — quote row counts.
 
 Newest entry first.
 
-### 2026-12-09 — improvement 27 follow-up — ready-count badge restyled to outline
+### 2026-12-10 — Discovery — the IMDb genre scan froze the app; moved off the UI thread
+
+**Request.** User: "during imdb phase app freezes, can you make same thing as currently during request —
+progress bar thing on the top".
+
+**Diagnosis — the bar was not missing, it was starved.** `DiscoveryView.axaml` already binds an
+indeterminate `ProgressBar` to `IsBusy` (lines 83-85) and `DiscoveryViewModel.ReloadAsync` sets
+`IsBusy = true` before `GetDiscoveryPageUseCase.ExecuteAsync`. The bar cannot animate because the UI
+thread never returns to the dispatcher: `EnsureSnapshotAsync`'s cold path ends in
+`imdbGenres.Enrich(...)`, a **synchronous** ~4 s scan of the 1.1 GB `title.basics.tsv`, called inline on
+the caller's thread. Every `await` upstream of it completes synchronously in practice — SQLite/EF Core is
+effectively synchronous, and the archive rows are read through EF, not `File.ReadAllTextAsync` — so the
+whole cold refresh ran on the UI thread and `IsBusy = true` was painted only after the scan finished.
+No new UI was needed; the fix is to yield.
+
+**Fix (one line + comment).** `ScheduleDiscoverySource.BuildSnapshotAsync` now runs the top-up through
+`await Task.Run(() => imdbGenres.Enrich(merged, liveIds, ct), ct).ConfigureAwait(false)`.
+
+**Why this does not reintroduce the thread trap that keeps `GetPageAsync`'s query inline.** The rule there
+is that a `Task.Run` around a *sub-millisecond* query would make the task already-completed, so the UI
+caller's `await` resumes inline on a thread-pool thread and a bound-collection write throws "Call from
+invalid thread". That trap needs an already-completed task. This await is only reachable on the cold
+refresh path, which takes seconds, so the task is never complete when awaited and the continuation is
+always posted back to the captured UI context. `ConfigureAwait(false)` is safe here because nothing
+between this `await` and the caller's own `await` touches UI: it is the snapshot assignment, a log write,
+and the `_gate.Release()` in a `finally`.
+
+**Verification.**
+`dotnet build Shows.sln -v q --nologo --no-restore -p:NuGetAudit=false` →
+`Build succeeded. 0 Warning(s) 0 Error(s)`.
+`dotnet test Shows.Tests --nologo --no-build -p:NuGetAudit=false` →
+`Passed! - Failed: 0, Passed: 400, Skipped: 0, Total: 400, Duration: 22 s`.
+No new test: the change is a scheduling decision, not logic — `Enrich`'s behaviour is unchanged and
+already covered by the 8 `ImdbGenreEnricherTests`. Off-thread execution is not observable from a unit
+test without a dispatcher harness, which would test Avalonia rather than this line.
+
+**Deviation — build flags.** `dotnet build` fails in this environment with `NU1900 Warning As Error:
+Unable to load the service index for source https://api.nuget.org/v3/index.json` (no network for the
+NuGet vulnerability feed), and `-p:NuGetAudit=false` alone does not clear it because the value is baked
+into `obj/project.assets.json` at restore. The verified sequence is restore-then-build **both** with
+`-p:NuGetAudit=false`. This is an environment workaround for an offline machine, not a repo change —
+`Directory.Build.props` was not touched.
+
+**New facts learned.** The cold Discovery refresh runs entirely on the calling thread; nothing in the
+snapshot path yields. Any future per-refresh work added to `BuildSnapshotAsync` must be offloaded the
+same way, or it will freeze the page exactly as this did.
+
+**Unblocked.** The `ImdbGenreEnrichment` flag is now usable without the app appearing to hang.
+
+### 2026-12-10 — Discovery bug — archive-only shows kept stale genres; optional IMDb top-up added
+
+**Request.** User: on the Discovery page "The Body" shows only **Drama**, while its details page and a
+search show **Drama Mystery Horror**. The user copied the live DB to `data-12-10/shows.db` for inspection.
+
+**Root cause (verified against the copied DB, not guessed).** The Discovery feed is built from the cached
+`/schedule/full` snapshot, not from `genre`/`show_genre`. The DB itself is correct — `show_genre` links all
+three genres and `tvmaze_show.genres_raw` is `["Drama","Horror","Mystery"]`. The defect is in
+`ScheduleMerge`: a show that is absent from today's live response survives **only** from an archived
+capture, and `ScheduleMerge` takes that layer's `CatalogShow` wholesale ("newest wins"), so its genres are
+frozen at the day the capture was taken. TVmaze added Horror and Mystery to show 87480 after the 2026-11-04
+capture, which still carries `["Drama"]`. Measured on the copied DB: 2147 merged shows, 1189 live, **958
+archive-only**, of which **552 are still reachable inside the 45-day bucket window** — so this is not one
+show, it is a whole class.
+
+**Fix (user-directed).** The user explicitly chose an IMDb top-up over a TVmaze re-fetch and explicitly
+rejected any genre-vocabulary mapping. `DiscoveryOptions.ImdbGenreEnrichment` (default `false`) makes
+`ScheduleDiscoverySource.BuildSnapshotAsync` stream `title.basics.tsv` once and union the IMDb `genres`
+onto **archive-only** shows that carry `externals.imdb`. Live-schedule shows are excluded by id set, so
+today's TVmaze payload is never overwritten. TVmaze's values stay first; IMDb's extras are appended in
+IMDb's order, deduped case-insensitively. `tvEpisode` rows are skipped (their genres are inherited from the
+parent and are not meaningful per episode — LOG step 7.4). A missing **or unreadable** dataset file (a partial
+download, a locked file) logs a warning and leaves the snapshot untouched — the caller would otherwise fall
+back to the previous snapshot over a cosmetic top-up — while cancellation still propagates so a shutdown stays
+a shutdown. This is an enhancement over an already-serving feed, not a provider read, so R14's host-naming rule
+does not apply.
+
+**Files changed.** `Shows.Infrastructure/Discovery/ImdbGenreEnricher.cs` (new),
+`Shows.Infrastructure/Discovery/ScheduleDiscoverySource.cs` (ctor + `BuildSnapshotAsync`),
+`Shows.Infrastructure/Configuration/ShowsOptions.cs` (the flag),
+`Shows.Infrastructure/ShowsInfrastructureServiceCollectionExtensions.cs` (singleton registration),
+`Shows.Infrastructure/appsettings.json` (key, `false`), `docs/ARCHITECTURE.md` §4 (the key's owner),
+`Shows.Tests/Unit/ImdbGenreEnricherTests.cs` (new).
+
+**Verification.**
+```
+> dotnet build Shows.sln -v q --nologo
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+> dotnet test Shows.Tests --filter "FullyQualifiedName~ImdbGenreEnricherTests"
+Passed!  - Failed: 0, Passed: 8, Skipped: 0, Total: 8
+
+> dotnet test Shows.Tests --filter "FullyQualifiedName~DiscoveryIndexTests|FullyQualifiedName~GetDiscoveryPageUseCaseTests"
+Passed!  - Failed: 0, Passed: 27, Skipped: 0, Total: 27   (no regression in the existing Discovery read model)
+```
+
+End-to-end against the **real** copied DB and the **real** 1.1 GB dataset (a temporary harness, since
+deleted, replaying `ScheduleParser` + `ScheduleMerge` + the enricher exactly as the source does):
+```
+merged=2147 live=1189 archiveOnly=958 archiveOnlyWithGenres=730 elapsedMs=3769
+The Body before=[Drama] after=[Drama,Horror,Thriller]
+```
+The reported bug reproduces (`before=[Drama]`) and is fixed. The full scan is ~3.8 s and runs only on a
+snapshot refresh (at most once per `RefreshHours`), beside the archive re-parses that already dominate that
+path — never per query.
+
+**New facts learned.**
+- `title.basics.tsv` is at `data/imdb/`, not the repo root as AGENTS.md's data-files list states; it was
+  moved there at step 7.4 (LOG 2026-09-30). The enricher resolves it the same way the importer does (plain
+  `.tsv`, else `.tsv.gz`), with no download.
+- `imdb_title` is **useless** for this: it holds 553 rows (tracked shows only, ADR-021), matching 13 of the
+  507 archive-only shows that carry an IMDb id. The raw TSV is the only source with coverage.
+- Of the 958 archive-only shows, 507 (53%) carry `externals.imdb`; the other 451 cannot be enriched this
+  way at all. 730 of 958 end up with a non-empty genre list after enrichment (some already had TVmaze
+  genres in the capture).
+- IMDb's vocabulary genuinely differs: "The Body" is `Drama,Horror,Thriller` on IMDb vs
+  `Drama,Horror,Mystery` on TVmaze. The user accepted the union as-is.
+
+**Deviation.** None from the request. The flag ships `false`; the user turns it on in `appsettings.json`.
+
+**Unblocked.** Nothing structural. Note for later: the same staleness affects every other archived field
+(poster, description, rating), not just genres — this change fixes genres only, because that is what was
+asked for.
 
 **Request.** User: "can you do episodes count here without fill, so number just bordered, its too bright right
 now" (screenshot: the filled lavender "91" pill on a Started card title line).

@@ -89,6 +89,19 @@ its card into the "Waiting for new episodes" group immediately, via a targeted t
 new analyzer set that came with it was resolved per-diagnostic in `.editorconfig` (CA1873 off, alongside the
 CA1848 it pairs with; IDE0161 off for EF-generated migrations only) plus three real fixes in
 `ShowCardViewModel`/`ShowDetailsViewModel`.
+**Discovery's archived shows can now be topped up from IMDb 2026-12-10** (`LOG.md`): a show that survives the
+Discovery snapshot **only** in an archived `/schedule/full` capture carries the genres TVmaze reported on the
+capture day, so the card can read one genre while the details page (a live read) reads three — the reported
+case was "The Body" as `Drama` vs `Drama Mystery Horror`. Measured on a copy of the live DB: 958 of 2147 merged
+shows are archive-only, 552 of them still reachable inside the bucket window. `Shows:Discovery:ImdbGenreEnrichment`
+(**default `false`**) makes the snapshot build stream `title.basics.tsv` once (~4 s, refresh path only, never per
+query) and union the IMDb `genres` onto archive-only shows that carry `externals.imdb`; live-schedule shows are
+never touched. There is **no genre-vocabulary mapping** — IMDb's set differs from TVmaze's and the user
+explicitly declined one — so with the flag on a card can read `Drama · Horror · Thriller` where the details page
+reads `Drama · Mystery · Horror`. `imdb_title` cannot serve this (553 rows, tracked shows only); the raw TSV is
+the only source with coverage, and 451 of the 958 carry no IMDb id at all. The scan runs on a thread-pool
+thread (`Task.Run` in `BuildSnapshotAsync`) — inline it blocked the dispatcher for ~4 s and froze the page, so
+that Discovery busy bar could not animate (`LOG.md` 2026-12-10).
 **Per-tab sort, tighter season rows and inline chips landed 2026-10-31** (improvement 26, `LOG.md`): the sort
 combo is now remembered **per tab** — `started_sort` / `later_sort` / `cancelled_sort` / `finished_sort` — and
 restored when the tab is selected, so switching Started → Later swaps the combo to Later's saved order without

@@ -157,6 +157,18 @@ public sealed class DiscoveryOptions
     /// <summary>Shows per Discovery page. Default 30 (user-issues 19).</summary>
     public int PageSize { get; set; } = 30;
 
+    /// <summary>
+    /// Optional IMDb genre top-up for the Discovery feed (user request, 2026-12-10). A show that survives
+    /// in the snapshot <b>only</b> from an archived capture carries the genres TVmaze reported on the day
+    /// that capture was taken, which can be months stale (TVmaze adds genres late — the reported case:
+    /// "The Body" archived as <c>["Drama"]</c> while TVmaze now reports three). When this flag is on, the
+    /// snapshot build streams <c>title.basics.tsv</c> once and unions the IMDb <c>genres</c> onto those
+    /// archive-only shows that carry an <c>externals.imdb</c> id. Live-schedule shows are never touched —
+    /// their metadata is today's TVmaze payload. Off by default: the scan is a ~1 GB pass per refresh and
+    /// IMDb's genre vocabulary deliberately differs from TVmaze's (no mapping is applied).
+    /// </summary>
+    public bool ImdbGenreEnrichment { get; set; }
+
     /// <summary>Minimum hours between live <c>/schedule/full</c> refreshes. The feed is refreshed daily upstream.</summary>
     public int RefreshHours { get; set; } = 24;
 
